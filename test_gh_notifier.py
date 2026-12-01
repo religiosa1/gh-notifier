@@ -1,6 +1,6 @@
 """Self-check: python test_gh_notifier.py"""
 
-from gh_notifier import parse_ref, summarize
+from gh_notifier import escape_markdown, format_notification, parse_ref, summarize
 
 
 def test_parse_ref():
@@ -61,3 +61,24 @@ if __name__ == "__main__":
     test_parse_ref()
     test_summarize()
     print("ok")
+
+
+def test_format_notification():
+    node = {
+        "__typename": "PullRequest",
+        "title": "Fix the thing",
+        "url": "https://github.com/o/r/pull/1",
+    }
+    title, message = format_notification("o/r#1", node, ["alice: hi", "merged by bob"])
+    assert title == "PR: o/r#1"
+    assert message == (
+        "[Fix the thing](https://github.com/o/r/pull/1)\n\nalice\\: hi\n\nmerged by bob"
+    )
+    title, _ = format_notification("o/r#2", {**node, "__typename": "Issue"}, [])
+    assert title == "ISSUE: o/r#2"
+
+
+def test_escape_markdown():
+    assert escape_markdown("![x](http://e/a.png) *b* <i>") == (
+        r"\!\[x\]\(http\:\/\/e\/a\.png\) \*b\* \<i\>"
+    )

@@ -33,6 +33,8 @@ REF_RE = re.compile(
     r"^(?:https?://github\.com/)?([\w.-]+)/([\w.-]+)(?:#|/(?:issues|pull)/)(\d+)"
 )
 
+MARKDOWN_SPECIAL = re.compile(r"([!-/:-@\[-`{-~])")  # all ASCII punctuation
+
 ISSUE_EVENT_TYPES = "ISSUE_COMMENT, CLOSED_EVENT, REOPENED_EVENT"
 PR_EVENT_TYPES = (
     ISSUE_EVENT_TYPES
@@ -148,9 +150,10 @@ def push_gotify(gotify: dict, title: str, message: str, url: str | None = None) 
         "title": title,
         "message": message,
         "priority": gotify.get("priority", 5),
+        "extras": {"client::display": {"contentType": "text/markdown"}},
     }
     if url:
-        body["extras"] = {"client::notification": {"click": {"url": url}}}
+        body["extras"]["client::notification"] = {"click": {"url": url}}
     request = urllib.request.Request(
         gotify["url"].rstrip("/") + "/message",
         data=json.dumps(body).encode(),
@@ -224,6 +227,19 @@ def summarize(node: dict, viewer: str, prev_commits: int | None) -> list[str]:
         if foreign:
             lines.insert(0, f"{foreign} new commit{'s' if foreign > 1 else ''}")
     return lines
+
+
+def escape_markdown(text: str) -> str:
+    # Neutralizes user text: e.g. ![](url) images get fetched on view, leaking IP
+    return MARKDOWN_SPECIAL.sub(r"\\\1", text)
+
+
+def format_notification(key: str, node: dict, lines: list[str]) -> tuple[str, str]:
+    kind = "PR" if node["__typename"] == "PullRequest" else "ISSUE"
+    link = f"[{escape_markdown(node['title'])}]({node['url']})"
+    # Paragraph per line: single newlines collapse in markdown
+    message = "\n\n".join([link, *map(escape_markdown, lines)])
+    return f"{kind}: {key}", message
 
 
 def make_entry(node: dict, checked_at: str) -> dict:
@@ -332,9 +348,8 @@ def poll_batch(keys: list[str], state: dict, gotify: dict) -> int:
         lines = summarize(node, viewer, entry.get("commits"))
         if lines:
             try:
-                push_gotify(
-                    gotify, f"{key} {node['title']}", "\n".join(lines), node["url"]
-                )
+                title, message = format_notification(key, node, lines)
+                push_gotify(gotify, title, message, node["url"])
             except (urllib.error.URLError, OSError) as e:
                 # last_checked not advanced, so this gets retried next run
                 print(f"{key}: gotify push failed: {e}", file=sys.stderr)
