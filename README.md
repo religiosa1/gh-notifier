@@ -13,6 +13,7 @@ gh-notifier watch https://github.com/owner/repo/pull/123   # or owner/repo#123
 gh-notifier unwatch owner/repo#123
 gh-notifier list
 gh-notifier poll      # what the timer runs
+gh-notifier test-ping # send a test Gotify notification
 ```
 
 Notifies on comments, reviews, new commits, force-pushes, close/reopen/merge by

@@ -143,13 +143,14 @@ def load_config() -> dict:
     return gotify
 
 
-def push_gotify(gotify: dict, title: str, message: str, url: str) -> None:
+def push_gotify(gotify: dict, title: str, message: str, url: str | None = None) -> None:
     body = {
         "title": title,
         "message": message,
         "priority": gotify.get("priority", 5),
-        "extras": {"client::notification": {"click": {"url": url}}},
     }
+    if url:
+        body["extras"] = {"client::notification": {"click": {"url": url}}}
     request = urllib.request.Request(
         gotify["url"].rstrip("/") + "/message",
         data=json.dumps(body).encode(),
@@ -360,6 +361,17 @@ def cmd_poll(args) -> int:
     return 1 if failures else 0
 
 
+def cmd_test_ping(args) -> int:
+    gotify = load_config()
+    try:
+        push_gotify(gotify, f"{APP} test", "Test notification from gh-notifier.")
+    except (urllib.error.URLError, OSError) as e:
+        print(f"gotify push failed: {e}", file=sys.stderr)
+        return 1
+    print(f"test notification sent to {gotify['url']}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog=APP, description=__doc__)
     sub = parser.add_subparsers(required=True)
@@ -373,6 +385,9 @@ def main() -> int:
     sub.add_parser("list", help="list watched items").set_defaults(func=cmd_list)
     sub.add_parser("poll", help="check for updates and notify").set_defaults(
         func=cmd_poll
+    )
+    sub.add_parser("test-ping", help="send a test Gotify notification").set_defaults(
+        func=cmd_test_ping
     )
 
     args = parser.parse_args()
