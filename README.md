@@ -18,11 +18,24 @@ gh-notifier poll      # what the timer runs
 Notifies on comments, reviews, new commits, force-pushes, close/reopen/merge by
 anyone but you. Closed/merged items are unwatched automatically.
 
-## Install
-
 Scheduling uses the systemd user timer shipped in `systemd/`, so the steps
 below are Linux-only. The script itself runs anywhere `gh` and Python do; see
 [macOS](#macos).
+
+## Configuration
+
+`$XDG_CONFIG_HOME/gh-notifier/config.toml` (create a dedicated Gotify app, use its token):
+
+```toml
+[gotify]
+url = "https://gotify.example.com"
+token = "AppToken"
+priority = 5   # optional
+```
+
+State lives in `$XDG_STATE_HOME/gh-notifier/state.json`.
+
+## Install
 
 ```sh
 ln -s "$PWD/gh_notifier.py" ~/.local/bin/gh-notifier
@@ -30,6 +43,8 @@ cp systemd/gh-notifier.{service,timer} ~/.config/systemd/user/
 systemctl --user daemon-reload
 systemctl --user enable --now gh-notifier.timer
 ```
+
+To see logs: `journalctl --user -u gh-notifier`.
 
 ### Poll interval
 
@@ -59,16 +74,8 @@ No systemd; schedule `gh-notifier poll` with either:
   `launchctl load`. Same PATH caveat: set it in `EnvironmentVariables`.
 
 XDG vars are usually unset there; paths fall back to `~/.config` and `~/.local/state`.
+Better to set it though.
 
-`$XDG_CONFIG_HOME/gh-notifier/config.toml` (create a dedicated Gotify app, use its token):
+## License
 
-```toml
-[gotify]
-url = "https://gotify.example.com"
-token = "AppToken"
-priority = 5   # optional
-```
-
-State lives in `$XDG_STATE_HOME/gh-notifier/state.json`.
-
-Logs: `journalctl --user -u gh-notifier`.
+gh-notifier is MIT licensed.
