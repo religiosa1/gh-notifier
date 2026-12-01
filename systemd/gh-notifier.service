@@ -1,0 +1,6 @@
+[Unit]
+Description=Poll watched GitHub issues/PRs and notify via Gotify
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/gh-notifier poll

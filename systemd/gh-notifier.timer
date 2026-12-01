@@ -1,0 +1,9 @@
+[Unit]
+Description=Poll watched GitHub issues/PRs periodically
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
