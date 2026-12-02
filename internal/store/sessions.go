@@ -53,6 +53,17 @@ func (db *DB) DeleteSession(token string) (idToken string, err error) {
 	return idToken, err
 }
 
+// DeleteUserSessions deletes all sessions of the user with the OIDC subject
+// and returns how many there were.
+func (db *DB) DeleteUserSessions(sub string) (int64, error) {
+	result, err := db.Exec(
+		`DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE oidc_sub = ?)`, sub)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 func (db *DB) DeleteExpiredSessions() error {
 	_, err := db.Exec(`DELETE FROM sessions WHERE expires_at <= ?`, time.Now().UTC())
 	return err

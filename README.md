@@ -50,8 +50,11 @@ GitHub for real; without `GHN_GOTIFY_*` notifications are only logged. Data
 goes to `dev.db`. It only listens on loopback: **don't deploy it**, anyone
 can log in.
 
-The real server additionally needs an OIDC client (callback URL
-`<base URL>/auth/callback`, logout callback URL `<base URL>/`):
+The real server additionally needs an OIDC client: callback URL
+`<base URL>/auth/callback`, logout callback URL `<base URL>/`, and
+optionally back-channel logout URL `<base URL>/auth/backchannel-logout`
+(logging out at the provider then ends all of your app sessions; the provider
+must be able to reach it):
 
 ```sh
 GHN_BASE_URL=http://localhost:8080 GHN_OIDC_ISSUER=https://id.example.com \

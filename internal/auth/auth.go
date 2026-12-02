@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -26,6 +27,9 @@ const (
 	sessionTTL    = 30 * 24 * time.Hour
 	loginTTL      = 10 * time.Minute
 )
+
+// logoutEvent marks a JWT as an OIDC Back-Channel Logout token.
+const logoutEvent = "http://schemas.openid.net/event/backchannel-logout"
 
 var errNotAllowed = errors.New("user is not in the allowed group")
 
@@ -141,6 +145,51 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		"post_logout_redirect_uri": {a.baseURL + "/"},
 	}
 	http.Redirect(w, r, a.endSession+"?"+params.Encode(), http.StatusSeeOther)
+}
+
+// BackchannelLogout ends the sessions of a user the provider logged out
+// (OIDC Back-Channel Logout). Sessions aren't tied to the provider's sid, so
+// every session of that user ends.
+func (a *Auth) BackchannelLogout(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	sub, err := a.verifyLogoutToken(r.Context(), r.PostFormValue("logout_token"))
+	if err != nil {
+		reqlog.From(r.Context()).Warn("invalid logout token", "err", err)
+		http.Error(w, "invalid logout token", http.StatusBadRequest)
+		return
+	}
+	ended, err := a.db.DeleteUserSessions(sub)
+	if err != nil {
+		reqlog.From(r.Context()).Error("error ending sessions", "err", err)
+		http.Error(w, "error ending sessions", http.StatusInternalServerError)
+		return
+	}
+	reqlog.From(r.Context()).Info("back-channel logout", "sub", sub, "sessions", ended)
+}
+
+// verifyLogoutToken checks a logout token and returns its subject.
+// ponytail: jti replay isn't tracked; a replayed token only ends sessions again.
+func (a *Auth) verifyLogoutToken(ctx context.Context, raw string) (string, error) {
+	token, err := a.verifier.Verify(ctx, raw)
+	if err != nil {
+		return "", err
+	}
+	var claims struct {
+		Events map[string]json.RawMessage `json:"events"`
+	}
+	if err := token.Claims(&claims); err != nil {
+		return "", fmt.Errorf("parsing claims: %w", err)
+	}
+	switch {
+	case claims.Events[logoutEvent] == nil:
+		return "", errors.New("no back-channel logout event")
+	case token.Nonce != "":
+		// Forbidden by the spec, so an ID token can't pass as a logout token.
+		return "", errors.New("logout token has a nonce")
+	case token.Subject == "":
+		return "", errors.New("logout token has no sub")
+	}
+	return token.Subject, nil
 }
 
 // exchange trades the authorization code for an ID token and upserts the user

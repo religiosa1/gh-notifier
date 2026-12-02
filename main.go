@@ -67,6 +67,7 @@ func run() error {
 	mux.HandleFunc("GET /auth/login", authn.Login)
 	mux.HandleFunc("GET /auth/callback", authn.Callback)
 	mux.HandleFunc("POST /auth/logout", authn.Logout)
+	mux.HandleFunc("POST /auth/backchannel-logout", authn.BackchannelLogout)
 	app.Register(mux)
 
 	server := &http.Server{
