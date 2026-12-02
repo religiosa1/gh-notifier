@@ -1,0 +1,40 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{block "title" .}}gh-notifier{{end}}</title>
+  <link rel="stylesheet" href="/static/simple.min.css">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js"></script>
+</head>
+<body hx-boost:inherited="true">
+  <header>
+    <nav>
+      <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>Watched</a>
+      <a href="/archived" {{if eq .Path "/archived"}}aria-current="page"{{end}}>Archived</a>
+      <a href="/settings" {{if or (eq .Path "/settings") (eq .Path "/settings/test-notification")}}aria-current="page"{{end}}>Settings</a>
+      {{/* One flex item, so on narrow screens it wraps to the next row as a whole. */}}
+      <span class="auth">
+      {{if .User}}
+        {{/* Not boosted: logout redirects to the identity provider, which fetch() can't follow. */}}
+        <form method="post" action="/auth/logout" class="logout" hx-boost="false">
+          <span>{{.User.Name}}</span>
+          <button type="submit">Log out</button>
+        </form>
+      {{else}}
+        {{/* Not boosted: login redirects to the identity provider, which fetch() can't follow. */}}
+        <a href="/auth/login?next={{.CurrentURL}}" hx-boost="false">Log in</a>
+      {{end}}
+      </span>
+    </nav>
+  </header>
+  <main>
+    {{block "content" .}}{{end}}
+  </main>
+  <footer>
+    <p>Version {{.Version}}</p>
+  </footer>
+</body>
+</html>
+{{end}}

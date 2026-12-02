@@ -3,79 +3,104 @@
 Github watcher and notifier. Because github notifications are [shit](https://github.com/orgs/community/discussions/15747).
 
 If you're a part of an org in github, you'll be drowned in noise. So this is a
-simple script to poll issues and PRs through a graphql call with API and then
-send it to [gotify](https://gotify.net/).
+small web service: you pick the issues and PRs you care about, it polls them
+through the GitHub GraphQL API and pushes updates to
+[gotify](https://gotify.net/) (or any other notifier implementing
+`notify.Notifier`).
 
-Polls via `gh api graphql`; stdlib-only Python ≥ 3.11.
+- Notifies on comments, reviews, new commits, force-pushes, close/reopen/merge
+  by anyone but you (the token's owner).
+- Watch an item by pasting its URL or `owner/repo#123`; the list can be
+  filtered by owner, repository and type.
+- Nothing is deleted: unwatched items, and items archived automatically when
+  they get closed or merged (or disappear from GitHub), move to the archive,
+  where they can be restored. A restored closed item stays watched until you
+  unwatch it, e.g. to follow comments after a merge.
+- Single user: one GitHub token, one watch list. Login via OIDC, optionally
+  restricted to a group.
+
+Built to stay small: Go stdlib HTTP, SQLite (pure-Go driver), `html/template`
+and htmx 4; works without JS. Everything is embedded into a single binary.
+
+## GitHub token
+
+The GraphQL API always needs a token, even for public data. Create a
+[fine-grained personal access token](https://github.com/settings/personal-access-tokens/new):
+
+- public repositories only: Repository access "Public repositories", no
+  permissions to add (every token can read public repos);
+- private repositories: pick their owner as "Resource owner" (one per token:
+  you or one org), Repository access "All repositories" or "Only select
+  repositories", then add "Issues" and "Pull requests" with Read-only access
+  ("Metadata" read-only comes with them).
+
+The token expires, so set a reminder; an expired one shows up as `HTTP 401`
+in the logs.
+
+## Running locally
+
+Requires Go 1.27+. No cgo or C toolchain needed.
 
 ```sh
-gh-notifier watch https://github.com/owner/repo/pull/123   # or owner/repo#123
-gh-notifier unwatch owner/repo#123
-gh-notifier list
-gh-notifier poll      # what the timer runs
-gh-notifier test-ping # send a test Gotify notification
+GHN_GITHUB_TOKEN=github_pat_... go run ./cmd/devserver
 ```
 
-Notifies on comments, reviews, new commits, force-pushes, close/reopen/merge by
-anyone but you. Closed/merged items are unwatched automatically.
+Open <http://127.0.0.1:8080> and log in with any name. The dev server polls
+GitHub for real; without `GHN_GOTIFY_*` notifications are only logged. Data
+goes to `dev.db`. It only listens on loopback: **don't deploy it**, anyone
+can log in.
 
-Scheduling uses the systemd user timer shipped in `systemd/`, so the steps
-below are Linux-only. The script itself runs anywhere `gh` and Python do; see
-[macOS](#macos).
+The real server additionally needs an OIDC client (callback URL
+`<base URL>/auth/callback`, logout callback URL `<base URL>/`):
+
+```sh
+GHN_BASE_URL=http://localhost:8080 GHN_OIDC_ISSUER=https://id.example.com \
+GHN_OIDC_CLIENT_ID=... GHN_OIDC_CLIENT_SECRET=... \
+GHN_GITHUB_TOKEN=... GHN_GOTIFY_URL=... GHN_GOTIFY_TOKEN=... \
+go run .
+```
+
+Tests: `go test ./...`; they need no network.
 
 ## Configuration
 
-`$XDG_CONFIG_HOME/gh-notifier/config.toml` (create a dedicated Gotify app, use its token):
+Environment variables:
 
-```toml
-[gotify]
-url = "https://gotify.example.com"
-token = "AppToken"
-priority = 5   # optional
-```
+| Variable                 | Default          | Notes                                            |
+| ------------------------ | ---------------- | ------------------------------------------------ |
+| `GHN_LISTEN_ADDR`        | `127.0.0.1:8080` |                                                  |
+| `GHN_DB_PATH`            | `gh-notifier.db` | created and migrated on startup                  |
+| `GHN_BASE_URL`           | required         | public URL; `https://` turns on `Secure` cookies |
+| `GHN_OIDC_ISSUER`        | required         | must be reachable at startup                     |
+| `GHN_OIDC_CLIENT_ID`     | required         |                                                  |
+| `GHN_OIDC_CLIENT_SECRET` | required         |                                                  |
+| `GHN_ALLOWED_GROUP`      |                  | only its members may log in; empty: anyone       |
+| `GHN_GITHUB_TOKEN`       | required         | see [GitHub token](#github-token)                |
+| `GHN_GOTIFY_URL`         |                  | Gotify is on when URL and token are set          |
+| `GHN_GOTIFY_TOKEN`       |                  | application token                                |
+| `GHN_GOTIFY_PRIORITY`    | `5`              |                                                  |
 
-State lives in `$XDG_STATE_HOME/gh-notifier/state.json`.
+At least one notifier must be configured.
 
-## Install
+The settings page holds the poll interval (in minutes, default 1; stored in
+the database) and a "Send test notification" button to check the notifiers.
 
-```sh
-ln -s "$PWD/gh_notifier.py" ~/.local/bin/gh-notifier
-cp systemd/gh-notifier.{service,timer} ~/.config/systemd/user/
-systemctl --user daemon-reload
-systemctl --user enable --now gh-notifier.timer
-```
-
-To see logs: `journalctl --user -u gh-notifier`.
-
-### Poll interval
-
-Defaults to 1 minute. Override without touching the repo file:
+## Deployment
 
 ```sh
-systemctl --user edit gh-notifier.timer
+CGO_ENABLED=0 go build -buildvcs=true -o gh-notifier .
 ```
 
-```ini
-[Timer]
-OnUnitActiveSec=
-OnUnitActiveSec=10min
-```
+The version is stamped from git (build from a checkout, build the package,
+not files); `gh-notifier -version` prints it, the page footer shows it.
 
-The empty line resets the default; timer triggers are additive otherwise.
+Example files in [`deploy/`](deploy):
 
-### macOS
-
-No systemd; schedule `gh-notifier poll` with either:
-
-- **cron**: `crontab -e`, then
-  `* * * * * PATH=/opt/homebrew/bin:/usr/bin:/bin ~/.local/bin/gh-notifier poll`
-  (cron's PATH is minimal and must include `gh`).
-- **launchd**: a `~/Library/LaunchAgents/*.plist` with `ProgramArguments`
-  set to `gh-notifier poll` and `StartInterval` in seconds, loaded via
-  `launchctl load`. Same PATH caveat: set it in `EnvironmentVariables`.
-
-XDG vars are usually unset there; paths fall back to `~/.config` and `~/.local/state`.
-Better to set it though.
+- `gh-notifier.service`: systemd unit; the database lives in
+  `/var/lib/gh-notifier`.
+- `env.example`: goes to `/etc/gh-notifier/env`, readable by root only.
+- `nginx.conf.example`: TLS reverse proxy. Keep `proxy_set_header Host $host`:
+  the CSRF protection relies on it.
 
 ## License
 

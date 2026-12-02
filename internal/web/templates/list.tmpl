@@ -1,0 +1,78 @@
+{{define "title"}}{{if .Page.Filter.Archived}}Archived{{else}}Watched{{end}} — gh-notifier{{end}}
+{{define "content"}}
+{{$path := "/"}}{{if .Page.Filter.Archived}}{{$path = "/archived"}}{{end}}
+{{with .Page}}
+{{if not .Filter.Archived}}
+<form method="post" action="/items" class="watch">
+  <input name="ref" value="{{.WatchRef}}" required aria-label="Issue or PR"
+    placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123">
+  <button type="submit">Watch</button>
+  {{with .WatchError}}<p class="error">{{.}}</p>{{end}}
+</form>
+{{end}}
+
+<div id="list">
+<form action="{{$path}}" method="get" class="filters"
+  hx-get="{{$path}}" hx-trigger="submit, change target:select"
+  hx-target="#list" hx-select="#list" hx-swap="outerHTML" hx-push-url="true">
+  <select name="owner" aria-label="Owner">
+    <option value="">All owners</option>
+    {{range .Owners}}<option {{if eq . $.Page.Filter.Owner}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="repo" aria-label="Repository">
+    <option value="">All repositories</option>
+    {{range .Repos}}<option {{if eq . $.Page.Filter.Repo}}selected{{end}}>{{.}}</option>{{end}}
+  </select>
+  <select name="type" aria-label="Type">
+    <option value="">Issues and PRs</option>
+    <option value="issue" {{if eq .Filter.Kind "issue"}}selected{{end}}>Issues</option>
+    <option value="pr" {{if eq .Filter.Kind "pr"}}selected{{end}}>PRs</option>
+  </select>
+  {{/* htmx applies filters on change; without JS this button does. */}}
+  <button type="submit">Filter</button>
+  {{if .HasFilters}}<a href="{{$path}}">Reset</a>{{end}}
+</form>
+
+{{if .Items}}
+<div class="table-wrap">
+<table class="items">
+  <thead>
+    <tr>
+      <th>Item</th><th>Title</th><th>State</th>
+      <th>{{if .Filter.Archived}}Archived{{else}}Last checked{{end}}</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {{range .Items}}
+    <tr>
+      <td class="key"><a href="/items/{{.ID}}">{{.Key}}</a> <span class="kind">{{if eq .Kind "pr"}}PR{{else}}issue{{end}}</span></td>
+      <td class="title"><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></td>
+      <td class="state">{{.State}}</td>
+      {{if .ArchivedAt}}
+      <td class="date">{{datetime .ArchivedAt}} ({{reason .ArchiveReason}})</td>
+      <td class="action">
+        <form method="post" action="/items/{{.ID}}/restore">
+          <input type="hidden" name="next" value="{{$.CurrentURL}}">
+          <button type="submit">Restore</button>
+        </form>
+      </td>
+      {{else}}
+      <td class="date">{{datetime .LastChecked}}</td>
+      <td class="action">
+        <form method="post" action="/items/{{.ID}}/unwatch">
+          <input type="hidden" name="next" value="{{$.CurrentURL}}">
+          <button type="submit">Unwatch</button>
+        </form>
+      </td>
+      {{end}}
+    </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}
+<p>{{if .HasFilters}}Nothing matches the filters.{{else if .Filter.Archived}}Nothing archived yet.{{else}}Nothing watched yet.{{end}}</p>
+{{end}}
+</div>
+{{end}}
+{{end}}

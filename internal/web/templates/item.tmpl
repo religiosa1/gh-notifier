@@ -1,0 +1,29 @@
+{{define "title"}}{{.Page.Key}} — gh-notifier{{end}}
+{{define "content"}}
+{{with .Page}}
+{{if .ArchivedAt}}
+<p class="notice">
+  <mark>Unwatched, archived</mark> {{datetime .ArchivedAt}}, {{reason .ArchiveReason}}.
+</p>
+{{end}}
+<h1>{{.Key}}</h1>
+<p><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></p>
+<dl>
+  <dt>Type</dt><dd>{{if eq .Kind "pr"}}Pull request{{else}}Issue{{end}}</dd>
+  <dt>State</dt><dd>{{.State}}</dd>
+  <dt>Watched since</dt><dd>{{datetime .CreatedAt}}</dd>
+  <dt>Last checked</dt><dd>{{datetime .LastChecked}}</dd>
+</dl>
+{{if .ArchivedAt}}
+<form method="post" action="/items/{{.ID}}/restore">
+  <input type="hidden" name="next" value="{{$.CurrentURL}}">
+  <button type="submit">Restore</button>
+</form>
+{{else}}
+<form method="post" action="/items/{{.ID}}/unwatch">
+  <input type="hidden" name="next" value="{{$.CurrentURL}}">
+  <button type="submit">Unwatch</button>
+</form>
+{{end}}
+{{end}}
+{{end}}

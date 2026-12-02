@@ -1,0 +1,32 @@
+{{define "title"}}Settings — gh-notifier{{end}}
+{{define "content"}}
+{{with .Page}}
+<h1>Settings</h1>
+
+<section class="setting">
+  <h2>Polling</h2>
+  {{if .Saved}}<p class="notice">Saved. The next poll follows the new interval.</p>{{end}}
+  <form method="post" action="/settings">
+    <label for="poll_interval_minutes">Check watched items every (minutes)</label>
+    <input id="poll_interval_minutes" name="poll_interval_minutes" type="number"
+      min="1" max="{{maxPollMinutes}}" step="1" required value="{{.PollIntervalMinutes}}"
+      {{with .PollIntervalError}}aria-invalid="true" aria-describedby="poll_interval_error"{{end}}>
+    {{with .PollIntervalError}}<p id="poll_interval_error" class="error">{{.}}</p>{{end}}
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+<section class="setting">
+  <h2>Notifications</h2>
+  <p>Sent to: {{range $i, $name := .Notifiers}}{{if $i}}, {{end}}<b>{{$name}}</b>{{end}}.
+    Notifiers are configured with environment variables.</p>
+  {{if .TestSent}}
+    {{with .TestError}}<p class="error">Test notification failed: {{.}}</p>
+    {{else}}<p class="notice">Test notification sent, check your notification channels.</p>{{end}}
+  {{end}}
+  <form method="post" action="/settings/test-notification">
+    <button type="submit">Send test notification</button>
+  </form>
+</section>
+{{end}}
+{{end}}
