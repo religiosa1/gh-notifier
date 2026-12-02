@@ -8,7 +8,7 @@ spirit.
 ## Workflow
 
 - Commit directly on `main`, only when asked.
-- Before committing: `go test ./...` and `golangci-lint run ./...`.
+- Before committing: `make check` (tests and golangci-lint).
 - UI changes: check in a browser via `go run ./cmd/devserver`, both desktop
   and ≤720px width.
 - Deployment config is env-only (`GHN_*`), read in `internal/config`; update

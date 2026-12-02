@@ -63,7 +63,7 @@ GHN_GITHUB_TOKEN=... GHN_GOTIFY_URL=... GHN_GOTIFY_TOKEN=... \
 go run .
 ```
 
-Tests: `go test ./...`; they need no network.
+Tests: `make test` (or `make check` for tests and lint); they need no network.
 
 ## Configuration
 
@@ -91,7 +91,7 @@ the database) and a "Send test notification" button to check the notifiers.
 ## Deployment
 
 ```sh
-CGO_ENABLED=0 go build -buildvcs=true -o gh-notifier .
+make build   # CGO_ENABLED=0 go build -buildvcs=true -o gh-notifier .
 ```
 
 The version is stamped from git (build from a checkout, build the package,
