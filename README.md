@@ -10,8 +10,8 @@ through the GitHub GraphQL API and pushes updates to
 
 - Notifies on comments, reviews, new commits, force-pushes, close/reopen/merge
   by anyone but you (the token's owner).
-- Watch an item by pasting its URL or `owner/repo#123`; the list can be
-  filtered by owner, repository and type.
+- Watch an item by pasting its URL or `owner/repo#123`; the list has a
+  fuzzy search over owner, repository and title, and a type filter.
 - Nothing is deleted: unwatched items, and items archived automatically when
   they get closed or merged (or disappear from GitHub), move to the archive,
   where they can be restored. A restored closed item stays watched until you

@@ -107,29 +107,45 @@ func TestLoginRequired(t *testing.T) {
 	}
 }
 
-func TestFilters(t *testing.T) {
+func TestSearch(t *testing.T) {
 	app := newTestApp(t)
 	app.addItem(t, "a", "acme", "api", store.KindPR)
-	app.addItem(t, "b", "acme", "web", store.KindIssue)
+	app.addItem(t, "b", "acme", "frontend", store.KindIssue)
 	app.addItem(t, "c", "other", "api", store.KindIssue)
+	if err := app.db.UpdateChecked(3, store.Snapshot{Owner: "other", Repo: "api", Title: "Crash on startup", State: "OPEN"}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 
 	cases := map[string][]string{
-		"/":                                {"Title a", "Title b", "Title c"},
-		"/?owner=acme":                     {"Title a", "Title b"},
-		"/?repo=other/api":                 {"Title c"},
-		"/?type=issue":                     {"Title b", "Title c"},
-		"/?owner=acme&type=pr":             {"Title a"},
-		"/?owner=acme&repo=other/api":      {"Title a", "Title b"}, // stale repo is dropped
-		"/?owner=acme&repo=acme/web&type=": {"Title b"},
+		"/":                  {"Title a", "Title b", "Crash on startup"},
+		"/?q=acme":           {"Title a", "Title b"},
+		"/?q=ACME":           {"Title a", "Title b"},
+		"/?q=frotnend":       {"Title b"}, // typo still matches by trigrams
+		"/?q=crash":          {"Crash on startup"},
+		"/?q=api&type=issue": {"Crash on startup"},
+		"/?q=ap":             {"Title a", "Crash on startup"},            // short: substring
+		"/?q=acme/api":       {"Title a", "Title b", "Crash on startup"}, // fuzzy: any shared trigram
+		"/?q=zzzz":           {},
+		"/?q=%22%25_&type=":  {}, // FTS and LIKE syntax is escaped
 	}
-	all := []string{"Title a", "Title b", "Title c"}
+	all := []string{"Title a", "Title b", "Crash on startup"}
 	for path, want := range cases {
-		body := app.get(path).Body.String()
+		rec := app.get(path)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: %d", path, rec.Code)
+		}
+		body := rec.Body.String()
 		for _, title := range all {
 			if got, wanted := strings.Contains(body, title), slices.Contains(want, title); got != wanted {
 				t.Errorf("%s: %q shown = %v, want %v", path, title, got, wanted)
 			}
 		}
+	}
+
+	// Substring matches rank above fuzzy ones.
+	body := app.get("/?q=acme/api").Body.String()
+	if strings.Index(body, "Title a") > strings.Index(body, "Crash on startup") {
+		t.Error("acme/api: substring match not first")
 	}
 }
 

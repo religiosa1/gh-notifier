@@ -89,50 +89,66 @@ func (db *DB) Watch(snap Snapshot, checkedAt time.Time) (Item, error) {
 
 // Filter narrows down item lists; zero values match everything.
 type Filter struct {
-	Owner    string
-	Repo     string // owner/repo
+	Query    string // fuzzy search over owner, repo and title
 	Kind     Kind
 	Archived bool
 }
 
 func (db *DB) ListItems(f Filter) ([]Item, error) {
+	query := "SELECT items.* FROM items"
 	var where []string
 	var args []any
+	order := "items.owner, items.repo, items.number"
 	if f.Archived {
 		where = append(where, "archived_at IS NOT NULL")
+		order = "archived_at DESC"
 	} else {
 		where = append(where, "archived_at IS NULL")
-	}
-	if f.Owner != "" {
-		where = append(where, "owner = ?")
-		args = append(args, f.Owner)
-	}
-	if f.Repo != "" {
-		where = append(where, "owner || '/' || repo = ?")
-		args = append(args, f.Repo)
 	}
 	if f.Kind != "" {
 		where = append(where, "kind = ?")
 		args = append(args, f.Kind)
 	}
-	order := "owner, repo, number"
-	if f.Archived {
-		order = "archived_at DESC"
+	var orderArgs []any
+	if search := strings.Join(strings.Fields(f.Query), " "); search != "" {
+		substring := "%" + likeEscaper.Replace(search) + "%"
+		const haystack = `(items.owner || '/' || items.repo || ' ' || items.title) LIKE ? ESCAPE '\'`
+		if len([]rune(search)) < 3 {
+			// Trigram index can't match less than 3 chars.
+			where = append(where, haystack)
+			args = append(args, substring)
+		} else {
+			query += " JOIN items_fts ON items_fts.rowid = items.id"
+			where = append(where, "items_fts MATCH ?")
+			args = append(args, trigramQuery(search))
+			// Substring matches first, then fuzzy ones by relevance.
+			order = haystack + " DESC, items_fts.rank, " + order
+			orderArgs = append(orderArgs, substring)
+		}
 	}
 	items := []Item{}
 	err := db.Select(&items,
-		"SELECT * FROM items WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, args...)
+		query+" WHERE "+strings.Join(where, " AND ")+" ORDER BY "+order, append(args, orderArgs...)...)
 	return items, err
 }
 
-// Repos returns the distinct owner/repo pairs among watched or archived
-// items, for the filter dropdowns.
-func (db *DB) Repos(archived bool) ([]string, error) {
-	repos := []string{}
-	err := db.Select(&repos, `
-		SELECT DISTINCT owner || '/' || repo AS full FROM items
-		WHERE (archived_at IS NOT NULL) = ? ORDER BY full`, archived)
-	return repos, err
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+// trigramQuery builds an FTS5 query matching any trigram of the search, so a
+// typo only breaks a few trigrams instead of the whole match.
+func trigramQuery(search string) string {
+	runes := []rune(search)
+	seen := map[string]bool{}
+	var terms []string
+	for i := 0; i+3 <= len(runes); i++ {
+		trigram := string(runes[i : i+3])
+		if seen[trigram] {
+			continue
+		}
+		seen[trigram] = true
+		terms = append(terms, `"`+strings.ReplaceAll(trigram, `"`, `""`)+`"`)
+	}
+	return strings.Join(terms, " OR ")
 }
 
 func (db *DB) GetItem(id int64) (Item, error) {

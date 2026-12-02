@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -16,8 +15,6 @@ import (
 
 type listPage struct {
 	Filter store.Filter
-	Owners []string
-	Repos  []string // owner/repo, narrowed down to the selected owner
 	Items  []store.Item
 	// Watch form state, set when watching failed.
 	WatchRef   string
@@ -25,7 +22,7 @@ type listPage struct {
 }
 
 func (p listPage) HasFilters() bool {
-	return p.Filter.Owner != "" || p.Filter.Repo != "" || p.Filter.Kind != ""
+	return strings.TrimSpace(p.Filter.Query) != "" || p.Filter.Kind != ""
 }
 
 func (s *Server) watched(w http.ResponseWriter, r *http.Request) {
@@ -38,41 +35,19 @@ func (s *Server) archived(w http.ResponseWriter, r *http.Request) {
 
 func filterFrom(r *http.Request, archived bool) store.Filter {
 	query := r.URL.Query()
-	f := store.Filter{
-		Owner:    query.Get("owner"),
-		Repo:     query.Get("repo"),
-		Archived: archived,
-	}
+	f := store.Filter{Query: query.Get("q"), Archived: archived}
 	if kind := store.Kind(query.Get("type")); kind == store.KindIssue || kind == store.KindPR {
 		f.Kind = kind
-	}
-	// Changing the owner leaves another owner's repo selected.
-	if f.Owner != "" && !strings.HasPrefix(f.Repo, f.Owner+"/") {
-		f.Repo = ""
 	}
 	return f
 }
 
-// renderList fills in the page's items and filter options from its filter.
+// renderList fills in the page's items from its filter.
 func (s *Server) renderList(w http.ResponseWriter, r *http.Request, status int, page listPage) {
 	var err error
 	if page.Items, err = s.db.ListItems(page.Filter); err != nil {
 		s.serverError(w, r, err)
 		return
-	}
-	repos, err := s.db.Repos(page.Filter.Archived)
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	for _, repo := range repos {
-		owner, _, _ := strings.Cut(repo, "/")
-		if !slices.Contains(page.Owners, owner) {
-			page.Owners = append(page.Owners, owner)
-		}
-		if page.Filter.Owner == "" || owner == page.Filter.Owner {
-			page.Repos = append(page.Repos, repo)
-		}
 	}
 	s.renderPage(w, r, status, "list", page)
 }

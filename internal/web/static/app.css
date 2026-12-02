@@ -10,7 +10,8 @@ body { grid-template-columns: 1fr min(60rem, 90%) 1fr; }
 .error { color: #c33; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 1rem; }
-.filters select, .filters button { margin: 0; }
+.filters input, .filters select, .filters button { margin: 0; }
+.filters input { flex: 1 1 15rem; }
 
 .table-wrap { overflow-x: auto; }
 .items { width: 100%; }
@@ -26,7 +27,7 @@ body { grid-template-columns: 1fr min(60rem, 90%) 1fr; }
   .items tr { border: 1px solid var(--border); border-radius: 5px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; }
   .items td { border: none; padding: 0.15rem 0; white-space: normal; }
   .items td.state, .items td.date { display: inline; color: var(--text-light); font-size: 0.9em; }
-  .items td.state::after { content: " · "; }
+  .items td.state:has(+ td.date)::after { content: " · "; }
   .items td.action { margin-top: 0.4rem; }
 }
 

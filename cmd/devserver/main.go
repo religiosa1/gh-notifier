@@ -34,6 +34,7 @@ var loginPage = template.Must(template.New("login").Parse(`<!doctype html>
 <head>
   <meta charset="utf-8">
   <title>Dev login</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/simple.min.css">
 </head>
 <body>

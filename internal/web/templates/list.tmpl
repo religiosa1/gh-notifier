@@ -11,35 +11,29 @@
 </form>
 {{end}}
 
-<div id="list">
 <form action="{{$path}}" method="get" class="filters"
-  hx-get="{{$path}}" hx-trigger="submit, change target:select"
+  hx-get="{{$path}}" hx-trigger="submit, input target:input delay:300ms, change target:select"
   hx-target="#list" hx-select="#list" hx-swap="outerHTML" hx-push-url="true">
-  <select name="owner" aria-label="Owner">
-    <option value="">All owners</option>
-    {{range .Owners}}<option {{if eq . $.Page.Filter.Owner}}selected{{end}}>{{.}}</option>{{end}}
-  </select>
-  <select name="repo" aria-label="Repository">
-    <option value="">All repositories</option>
-    {{range .Repos}}<option {{if eq . $.Page.Filter.Repo}}selected{{end}}>{{.}}</option>{{end}}
-  </select>
+  <input type="search" name="q" value="{{.Filter.Query}}" aria-label="Search"
+    placeholder="Search owner, repository, title">
   <select name="type" aria-label="Type">
     <option value="">Issues and PRs</option>
     <option value="issue" {{if eq .Filter.Kind "issue"}}selected{{end}}>Issues</option>
     <option value="pr" {{if eq .Filter.Kind "pr"}}selected{{end}}>PRs</option>
   </select>
-  {{/* htmx applies filters on change; without JS this button does. */}}
-  <button type="submit">Filter</button>
-  {{if .HasFilters}}<a href="{{$path}}">Reset</a>{{end}}
+  {{/* htmx searches as you type; without JS this button does. */}}
+  <button type="submit">Search</button>
 </form>
 
+{{/* The form stays outside: swapping it would drop the input's focus while typing. */}}
+<div id="list">
 {{if .Items}}
 <div class="table-wrap">
 <table class="items">
   <thead>
     <tr>
       <th>Item</th><th>Title</th><th>State</th>
-      <th>{{if .Filter.Archived}}Archived{{else}}Last checked{{end}}</th><th></th>
+      {{if .Filter.Archived}}<th>Archived</th>{{end}}<th></th>
     </tr>
   </thead>
   <tbody>
@@ -57,7 +51,6 @@
         </form>
       </td>
       {{else}}
-      <td class="date">{{datetime .LastChecked}}</td>
       <td class="action">
         <form method="post" action="/items/{{.ID}}/unwatch">
           <input type="hidden" name="next" value="{{$.CurrentURL}}">
