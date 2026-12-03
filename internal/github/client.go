@@ -8,11 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/religiosa1/gh-notifier/internal/reqlog"
 )
 
 const (
@@ -28,8 +31,21 @@ var (
 
 type Client struct {
 	Endpoint string // GraphQL URL; tests point it at a fake server
-	token    string
-	http     *http.Client
+	// Record, if set, gets every finished request, after it's logged.
+	Record func(context.Context, Call)
+	token  string
+	http   *http.Client
+}
+
+// Call is a finished GraphQL request.
+type Call struct {
+	At            time.Time
+	Op            string   // poll or fetch
+	Items         []string // owner/repo#N
+	Status        int      // HTTP status; 0 if no response arrived
+	Duration      time.Duration
+	GraphQLErrors []string // per-item errors, prefixed with the item
+	Err           error
 }
 
 func New(token string) *Client {
@@ -42,9 +58,25 @@ type gqlError struct {
 	Message string `json:"message"`
 }
 
-// query runs a GraphQL query. GraphQL reports partial failures (e.g. one
-// missing node) next to the data, so errors are only fatal without data.
-func (c *Client) query(ctx context.Context, query string, variables map[string]any) (map[string]json.RawMessage, []gqlError, error) {
+// query runs a GraphQL query about items (owner/repo#N, for the log; in a
+// poll the alias n<i> is items[i]). GraphQL reports partial failures (e.g.
+// one missing node) next to the data, so errors are only fatal without data.
+func (c *Client) query(ctx context.Context, op string, items []string, query string, variables map[string]any) (
+	data map[string]json.RawMessage, gqlErrors []gqlError, err error,
+) {
+	start := time.Now()
+	status := 0 // stays 0 if no response arrived
+	defer func() {
+		call := Call{At: start, Op: op, Items: items, Status: status, Duration: time.Since(start), Err: err}
+		for _, e := range gqlErrors {
+			call.GraphQLErrors = append(call.GraphQLErrors, fmt.Sprintf("%s: %s: %s", errorItem(e, items), e.Type, e.Message))
+		}
+		logCall(ctx, call)
+		if c.Record != nil {
+			c.Record(ctx, call)
+		}
+	}()
+
 	body, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
 		return nil, nil, err
@@ -60,9 +92,10 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 		return nil, nil, err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	status = resp.StatusCode
 	if resp.StatusCode != http.StatusOK {
 		excerpt, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, nil, fmt.Errorf("github: HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(excerpt)))
+		return nil, nil, fmt.Errorf("github: HTTP %d: %s", resp.StatusCode, strings.Join(strings.Fields(string(excerpt)), " "))
 	}
 	var response struct {
 		Data   map[string]json.RawMessage `json:"data"`
@@ -72,9 +105,42 @@ func (c *Client) query(ctx context.Context, query string, variables map[string]a
 		return nil, nil, fmt.Errorf("github: decoding response: %w", err)
 	}
 	if response.Data == nil {
-		return nil, nil, fmt.Errorf("github: GraphQL errors: %+v", response.Errors)
+		return nil, response.Errors, errors.New("github: GraphQL errors without data")
 	}
 	return response.Data, response.Errors, nil
+}
+
+// logCall logs one line per GraphQL request: a warning if it failed or
+// GitHub reported errors for some items.
+func logCall(ctx context.Context, call Call) {
+	args := []any{"op", call.Op, "items", call.Items, "status", call.Status, "duration", call.Duration.Round(time.Millisecond)}
+	level := slog.LevelInfo
+	if len(call.GraphQLErrors) > 0 {
+		args = append(args, "graphql_errors", call.GraphQLErrors)
+		level = slog.LevelWarn
+	}
+	if call.Err != nil {
+		args = append(args, "err", call.Err)
+		level = slog.LevelWarn
+	}
+	reqlog.From(ctx).Log(ctx, level, "github query", args...)
+}
+
+// errorItem names the item a GraphQL error is about, from its path.
+func errorItem(e gqlError, items []string) string {
+	if len(e.Path) == 0 {
+		return "query"
+	}
+	alias, _ := e.Path[0].(string)
+	if index, ok := strings.CutPrefix(alias, "n"); ok {
+		if i, err := strconv.Atoi(index); err == nil && i < len(items) {
+			return items[i]
+		}
+	}
+	if len(items) == 1 {
+		return items[0]
+	}
+	return fmt.Sprint(e.Path...)
 }
 
 var refRe = regexp.MustCompile(`^(?:https?://github\.com/)?([\w.-]+)/([\w.-]+)(?:#|/(?:issues|pull)/)(\d+)`)
@@ -95,7 +161,7 @@ func (c *Client) Fetch(ctx context.Context, owner, repo string, number int) (*No
 	q := "query($owner: String!, $repo: String!, $number: Int!, $since: DateTime!) {" +
 		" repository(owner: $owner, name: $repo) { issueOrPullRequest(number: $number) {" +
 		strings.ReplaceAll(itemSelection, "$SINCE", "$since") + "} } }"
-	data, _, err := c.query(ctx, q, map[string]any{
+	data, _, err := c.query(ctx, "fetch", []string{fmt.Sprintf("%s/%s#%d", owner, repo, number)}, q, map[string]any{
 		"owner": owner, "repo": repo, "number": number, "since": time.Now().UTC(),
 	})
 	if err != nil {
@@ -118,6 +184,7 @@ func (c *Client) Fetch(ctx context.Context, owner, repo string, number int) (*No
 // PollItem is one item to poll, with activity fetched from Since.
 type PollItem struct {
 	NodeID string
+	Key    string // owner/repo#N, for the log
 	Since  time.Time
 }
 
@@ -132,6 +199,7 @@ type PollResult struct {
 // Poll fetches up to BatchSize items in one query. Returns the token owner's
 // login too, so their own activity can be skipped.
 func (c *Client) Poll(ctx context.Context, items []PollItem) (viewer string, results []PollResult, err error) {
+	keys := make([]string, len(items))
 	varDefs := make([]string, len(items))
 	aliases := make([]string, len(items))
 	variables := map[string]any{}
@@ -139,11 +207,12 @@ func (c *Client) Poll(ctx context.Context, items []PollItem) (viewer string, res
 		varDefs[i] = fmt.Sprintf("$id%d: ID!, $since%d: DateTime!", i, i)
 		aliases[i] = fmt.Sprintf("n%d: node(id: $id%d) { %s }",
 			i, i, strings.ReplaceAll(itemSelection, "$SINCE", fmt.Sprintf("$since%d", i)))
+		keys[i] = item.Key
 		variables[fmt.Sprintf("id%d", i)] = item.NodeID
 		variables[fmt.Sprintf("since%d", i)] = item.Since.UTC()
 	}
 	q := fmt.Sprintf("query(%s) { viewer { login } %s }", strings.Join(varDefs, ", "), strings.Join(aliases, "\n"))
-	data, gqlErrors, err := c.query(ctx, q, variables)
+	data, gqlErrors, err := c.query(ctx, "poll", keys, q, variables)
 	if err != nil {
 		return "", nil, err
 	}

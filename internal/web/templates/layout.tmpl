@@ -14,6 +14,7 @@
     <nav>
       <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>Watched</a>
       <a href="/archived" {{if eq .Path "/archived"}}aria-current="page"{{end}}>Archived</a>
+      <a href="/polls" {{if eq .Path "/polls"}}aria-current="page"{{end}}>Polls</a>
       <a href="/settings" {{if or (eq .Path "/settings") (eq .Path "/settings/test-notification")}}aria-current="page"{{end}}>Settings</a>
       {{/* One flex item, so on narrow screens it wraps to the next row as a whole. */}}
       <span class="auth">

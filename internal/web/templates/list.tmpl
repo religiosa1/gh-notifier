@@ -3,6 +3,9 @@
 {{$path := "/"}}{{if .Page.Filter.Archived}}{{$path = "/archived"}}{{end}}
 {{with .Page}}
 {{if not .Filter.Archived}}
+{{if .CallsFailed}}
+<p class="notice"><mark>{{.CallsFailed}} of the last {{.CallsTotal}} GitHub requests failed</mark>, see <a href="/polls">polling results</a>.</p>
+{{end}}
 <form method="post" action="/items" class="watch">
   <input name="ref" value="{{.WatchRef}}" required aria-label="Issue or PR"
     placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123">

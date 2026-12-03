@@ -22,6 +22,9 @@ spirit.
   poll, so a restored closed item stays watched.
 - A failed notification doesn't advance `last_checked`: the update is
   retried, possibly duplicated on notifiers that did succeed.
+- Every GitHub GraphQL request is logged and stored in `github_calls` (last
+  1000, trimmed by a trigger) via `github.Client.Record`, wired in
+  `watcher.New`; shown on `/polls`.
 - New notifiers implement `notify.Notifier` and format messages themselves;
   wire them in `config.LoadWatcher`.
 

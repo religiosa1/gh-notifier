@@ -16,6 +16,9 @@ through the GitHub GraphQL API and pushes updates to
   they get closed or merged (or disappear from GitHub), move to the archive,
   where they can be restored. A restored closed item stays watched until you
   unwatch it, e.g. to follow comments after a merge.
+- The polls page lists the last 1000 GitHub requests (status, latency,
+  errors per item); the watched page warns when some of them failed. Each
+  request is also logged.
 - Single user: one GitHub token, one watch list. Login via OIDC, optionally
   restricted to a group.
 

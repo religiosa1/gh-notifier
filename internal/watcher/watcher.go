@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/religiosa1/gh-notifier/internal/github"
 	"github.com/religiosa1/gh-notifier/internal/notify"
+	"github.com/religiosa1/gh-notifier/internal/reqlog"
 	"github.com/religiosa1/gh-notifier/internal/store"
 )
 
@@ -20,7 +22,24 @@ type Watcher struct {
 	wake     chan struct{}
 }
 
+// New also makes gh record its requests in db, for the polls page.
 func New(db *store.DB, gh *github.Client, notifier notify.Multi) *Watcher {
+	gh.Record = func(ctx context.Context, call github.Call) {
+		stored := store.GitHubCall{
+			At:            call.At,
+			Op:            call.Op,
+			Items:         strings.Join(call.Items, " "),
+			Status:        call.Status,
+			DurationMS:    call.Duration.Milliseconds(),
+			GraphQLErrors: strings.Join(call.GraphQLErrors, "\n"),
+		}
+		if call.Err != nil {
+			stored.Error = call.Err.Error()
+		}
+		if err := db.AddGitHubCall(stored); err != nil {
+			reqlog.From(ctx).Error("error recording a GitHub request", "err", err)
+		}
+	}
 	return &Watcher{db: db, gh: gh, notifier: notifier, wake: make(chan struct{}, 1)}
 }
 
@@ -96,7 +115,7 @@ func (w *Watcher) PollAll(ctx context.Context) error {
 func (w *Watcher) pollBatch(ctx context.Context, items []store.Item) error {
 	pollItems := make([]github.PollItem, len(items))
 	for i, item := range items {
-		pollItems[i] = github.PollItem{NodeID: item.NodeID, Since: item.LastChecked}
+		pollItems[i] = github.PollItem{NodeID: item.NodeID, Key: item.Key(), Since: item.LastChecked}
 	}
 	// Taken before the request: overlap may re-report an event, but never drops one.
 	checkedAt := time.Now()

@@ -99,7 +99,7 @@ func (a testApp) addItem(t *testing.T, nodeID, owner, repo string, kind store.Ki
 
 func TestLoginRequired(t *testing.T) {
 	app := newTestApp(t)
-	for _, path := range []string{"/", "/archived", "/items/1", "/nope"} {
+	for _, path := range []string{"/", "/archived", "/items/1", "/polls", "/nope"} {
 		rec := app.do(httptest.NewRequest(http.MethodGet, path, nil), nil)
 		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/auth/login?next=") {
 			t.Errorf("GET %s: %d, Location %q", path, rec.Code, rec.Header().Get("Location"))
@@ -228,6 +228,44 @@ func TestSettings(t *testing.T) {
 	if rec := app.post("/settings/test-notification", nil); rec.Code != http.StatusOK ||
 		!strings.Contains(rec.Body.String(), "Test notification sent") {
 		t.Errorf("test notification: %d", rec.Code)
+	}
+}
+
+func TestPolls(t *testing.T) {
+	app := newTestApp(t)
+	if body := app.get("/").Body.String(); strings.Contains(body, "GitHub requests failed") {
+		t.Error("failure notice without failures")
+	}
+	if body := app.get("/polls").Body.String(); !strings.Contains(body, "No requests yet") {
+		t.Errorf("empty polls page: %s", body)
+	}
+
+	// Watching goes through the fake GitHub, so it's recorded.
+	if rec := app.post("/items", url.Values{"ref": {"o/r#7"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("watch: %d", rec.Code)
+	}
+	for i := range 25 {
+		call := store.GitHubCall{At: time.Now(), Op: "poll", Items: "o/r#1 o/r#2", Status: 200}
+		if i == 24 {
+			call.Status, call.Error = 502, "github: HTTP 502: <bad gateway>"
+		}
+		if err := app.db.AddGitHubCall(call); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if body := app.get("/").Body.String(); !strings.Contains(body, "1 of the last 26 GitHub requests failed") {
+		t.Errorf("no failure notice: %s", body)
+	}
+	first := app.get("/polls").Body.String()
+	for _, want := range []string{"1 failed", "github: HTTP 502: &lt;bad gateway&gt;", "poll, 2 items", "/polls?page=2"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("first page lacks %q", want)
+		}
+	}
+	second := app.get("/polls?page=2").Body.String()
+	if !strings.Contains(second, "fetch o/r#7") || !strings.Contains(second, "/polls?page=1") || strings.Contains(second, "page=3") {
+		t.Errorf("second page: %s", second)
 	}
 }
 

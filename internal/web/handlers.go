@@ -16,6 +16,9 @@ import (
 type listPage struct {
 	Filter store.Filter
 	Items  []store.Item
+	// Recent GitHub requests, and how many of them failed; watched page only.
+	CallsTotal  int
+	CallsFailed int
 	// Watch form state, set when watching failed.
 	WatchRef   string
 	WatchError string
@@ -48,6 +51,12 @@ func (s *Server) renderList(w http.ResponseWriter, r *http.Request, status int, 
 	if page.Items, err = s.db.ListItems(page.Filter); err != nil {
 		s.serverError(w, r, err)
 		return
+	}
+	if !page.Filter.Archived {
+		if page.CallsTotal, page.CallsFailed, err = s.db.GitHubCallStats(); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
 	}
 	s.renderPage(w, r, status, "list", page)
 }
@@ -130,6 +139,34 @@ type settingsPage struct {
 	Notifiers           []string
 	TestSent            bool
 	TestError           string
+}
+
+const callsPageSize = 20
+
+type pollsPage struct {
+	Calls         []store.GitHubCall
+	Total, Failed int
+	// Pagination links; 0 if there's no such page.
+	NewerPage, OlderPage int
+}
+
+func (s *Server) polls(w http.ResponseWriter, r *http.Request) {
+	pageNumber, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	pageNumber = max(pageNumber, 1)
+	calls, more, err := s.db.GitHubCalls(pageNumber, callsPageSize)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	page := pollsPage{Calls: calls, NewerPage: pageNumber - 1}
+	if more {
+		page.OlderPage = pageNumber + 1
+	}
+	if page.Total, page.Failed, err = s.db.GitHubCallStats(); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.renderPage(w, r, http.StatusOK, "polls", page)
 }
 
 func (s *Server) settings(w http.ResponseWriter, r *http.Request) {

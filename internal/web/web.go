@@ -91,6 +91,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /items", s.requireUser(s.watch))
 	mux.HandleFunc("POST /items/{id}/unwatch", s.requireUser(s.unwatch))
 	mux.HandleFunc("POST /items/{id}/restore", s.requireUser(s.restore))
+	mux.HandleFunc("GET /polls", s.requireUser(s.polls))
 	mux.HandleFunc("GET /settings", s.requireUser(s.settings))
 	mux.HandleFunc("POST /settings", s.requireUser(s.saveSettings))
 	mux.HandleFunc("POST /settings/test-notification", s.requireUser(s.testNotification))
@@ -137,7 +138,8 @@ type view struct {
 
 func parseTemplates() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
-		"datetime": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
+		"datetime":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
+		"datetimeSeconds": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
 		// So the input's max matches server validation.
 		"maxPollMinutes": func() int { return maxPollMinutes },
 		"reason": func(r store.ArchiveReason) string {
