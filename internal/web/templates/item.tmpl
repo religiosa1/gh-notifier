@@ -2,28 +2,30 @@
 {{define "content"}}
 {{with .Page}}
 {{if .ArchivedAt}}
-<p class="notice">
-  <mark>Unwatched, archived</mark> {{datetime .ArchivedAt}}, {{reason .ArchiveReason}}.
-</p>
+<p class="notice">{{icon "archive"}}<span><b>Unwatched, archived</b> {{datetime .ArchivedAt}}, {{reason .ArchiveReason}}.</span></p>
 {{end}}
-<h1>{{.Key}}</h1>
-<p><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></p>
-<dl>
-  <dt>Type</dt><dd>{{if eq .Kind "pr"}}Pull request{{else}}Issue{{end}}</dd>
-  <dt>State</dt><dd>{{.State}}</dd>
-  <dt>Watched since</dt><dd>{{datetime .CreatedAt}}</dd>
-  <dt>Last checked</dt><dd>{{datetime .LastChecked}}</dd>
-</dl>
+<h1 class="item-key">{{if eq .Kind "pr"}}{{icon "pr"}}{{else}}{{icon "issue"}}{{end}}<span>{{.FullRepo}}<span class="num">#{{.Number}}</span></span></h1>
+<p class="item-title"><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></p>
+<section class="panel">
+  <dl class="facts">
+    <dt>Type</dt><dd>{{if eq .Kind "pr"}}Pull request{{else}}Issue{{end}}</dd>
+    <dt>State</dt><dd>{{template "state" .State}}</dd>
+    <dt>Watched since</dt><dd>{{datetime .CreatedAt}}</dd>
+    <dt>Last checked</dt><dd>{{datetime .LastChecked}}</dd>
+  </dl>
+</section>
+<div class="actions">
 {{if .ArchivedAt}}
-<form method="post" action="/items/{{.ID}}/restore">
-  <input type="hidden" name="next" value="{{$.CurrentURL}}">
-  <button type="submit">Restore</button>
-</form>
+  <form method="post" action="/items/{{.ID}}/restore">
+    <input type="hidden" name="next" value="{{$.CurrentURL}}">
+    <button type="submit">{{icon "restore"}}Restore</button>
+  </form>
 {{else}}
-<form method="post" action="/items/{{.ID}}/unwatch">
-  <input type="hidden" name="next" value="{{$.CurrentURL}}">
-  <button type="submit">Unwatch</button>
-</form>
+  <form method="post" action="/items/{{.ID}}/unwatch">
+    <input type="hidden" name="next" value="{{$.CurrentURL}}">
+    <button type="submit" class="danger">{{icon "eye-off"}}Unwatch</button>
+  </form>
 {{end}}
+</div>
 {{end}}
 {{end}}

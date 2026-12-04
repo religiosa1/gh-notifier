@@ -163,7 +163,7 @@ func TestWatch(t *testing.T) {
 	if rec := app.get("/items"); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
 		t.Errorf("GET /items: %d, Location %q", rec.Code, rec.Header().Get("Location"))
 	}
-	if body := app.get("/").Body.String(); !strings.Contains(body, "Broken &lt;thing&gt;") || !strings.Contains(body, "o/r#7") {
+	if body := app.get("/").Body.String(); !strings.Contains(body, "Broken &lt;thing&gt;") || !strings.Contains(body, `href="/items/1"`) {
 		t.Errorf("watched item not listed: %s", body)
 	}
 }

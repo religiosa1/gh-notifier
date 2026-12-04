@@ -2,73 +2,86 @@
 {{define "content"}}
 {{$path := "/"}}{{if .Page.Filter.Archived}}{{$path = "/archived"}}{{end}}
 {{with .Page}}
+<h1 class="sr-only">{{if .Filter.Archived}}Archived{{else}}Watched{{end}}</h1>
 {{if not .Filter.Archived}}
 {{if .CallsFailed}}
-<p class="notice"><mark>{{.CallsFailed}} of the last {{.CallsTotal}} GitHub requests failed</mark>, see <a href="/polls">polling results</a>.</p>
+<p class="notice warn">{{icon "warn"}}<span>{{.CallsFailed}} of the last {{.CallsTotal}} GitHub requests failed, see <a href="/polls">polling results</a>.</span></p>
 {{end}}
 <form method="post" action="/items" class="watch">
-  <input name="ref" value="{{.WatchRef}}" required aria-label="Issue or PR"
-    placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123">
-  <button type="submit">Watch</button>
+  <label class="field">
+    <span class="sr-only">Issue or PR</span>
+    {{icon "link"}}
+    <input name="ref" value="{{.WatchRef}}" required
+      placeholder="https://github.com/owner/repo/pull/123 or owner/repo#123">
+  </label>
+  <button type="submit" class="primary">{{icon "eye"}}Watch</button>
   {{with .WatchError}}<p class="error">{{.}}</p>{{end}}
 </form>
 {{end}}
 
-<form action="{{$path}}" method="get" class="filters"
-  hx-get="{{$path}}" hx-trigger="submit, input target:input delay:300ms, change target:select"
-  hx-target="#list" hx-select="#list" hx-swap="outerHTML" hx-push-url="true">
-  <input type="search" name="q" value="{{.Filter.Query}}" aria-label="Search"
-    placeholder="Search owner, repository, title">
-  <select name="type" aria-label="Type">
-    <option value="">Issues and PRs</option>
-    <option value="issue" {{if eq .Filter.Kind "issue"}}selected{{end}}>Issues</option>
-    <option value="pr" {{if eq .Filter.Kind "pr"}}selected{{end}}>PRs</option>
-  </select>
-  {{/* htmx searches as you type; without JS this button does. */}}
-  <button type="submit">Search</button>
-</form>
+<section class="panel" aria-label="{{if .Filter.Archived}}Archived{{else}}Watched{{end}} items">
+  <form action="{{$path}}" method="get" class="toolbar"
+    hx-get="{{$path}}" hx-trigger="submit, input target:input delay:300ms, change target:select"
+    hx-target="#list" hx-select="#list" hx-swap="outerHTML" hx-push-url="true">
+    <label class="field">
+      <span class="sr-only">Search</span>
+      {{icon "search"}}
+      <input type="search" name="q" value="{{.Filter.Query}}" placeholder="Search owner, repository, title">
+    </label>
+    {{/* A customizable select (appearance: base-select) shows the icons; other
+         browsers ignore the button and the icons and render a plain select. */}}
+    <select name="type" aria-label="Type">
+      <button><selectedcontent></selectedcontent></button>
+      <option value=""><span class="opt-icons">{{icon "issue"}}{{icon "pr"}}</span>Issues and PRs</option>
+      <option value="issue" {{if eq .Filter.Kind "issue"}}selected{{end}}><span class="opt-icons">{{icon "issue"}}</span>Issues</option>
+      <option value="pr" {{if eq .Filter.Kind "pr"}}selected{{end}}><span class="opt-icons">{{icon "pr"}}</span>PRs</option>
+    </select>
+    {{/* htmx searches as you type; without JS this button does. */}}
+    <button type="submit">Search</button>
+  </form>
 
-{{/* The form stays outside: swapping it would drop the input's focus while typing. */}}
-<div id="list">
-{{if .Items}}
-<div class="table-wrap">
-<table class="items">
-  <thead>
-    <tr>
-      <th>Item</th><th>Title</th><th>State</th>
-      {{if .Filter.Archived}}<th>Archived</th>{{end}}<th></th>
-    </tr>
-  </thead>
-  <tbody>
-  {{range .Items}}
-    <tr>
-      <td class="key"><a href="/items/{{.ID}}">{{.Key}}</a> <span class="kind">{{if eq .Kind "pr"}}PR{{else}}issue{{end}}</span></td>
-      <td class="title"><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></td>
-      <td class="state">{{.State}}</td>
-      {{if .ArchivedAt}}
-      <td class="date">{{datetime .ArchivedAt}} ({{reason .ArchiveReason}})</td>
-      <td class="action">
-        <form method="post" action="/items/{{.ID}}/restore">
-          <input type="hidden" name="next" value="{{$.CurrentURL}}">
-          <button type="submit">Restore</button>
-        </form>
-      </td>
-      {{else}}
-      <td class="action">
-        <form method="post" action="/items/{{.ID}}/unwatch">
-          <input type="hidden" name="next" value="{{$.CurrentURL}}">
-          <button type="submit">Unwatch</button>
-        </form>
-      </td>
-      {{end}}
-    </tr>
+  {{/* The form stays outside: swapping it would drop the input's focus while typing. */}}
+  <div id="list">
+  {{if .Items}}
+  <table class="items">
+    <thead>
+      <tr>
+        <th><span class="sr-only">Type</span></th><th>Item</th><th>Title</th><th>State</th>
+        {{if .Filter.Archived}}<th>Archived</th>{{end}}<th><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+    {{range .Items}}
+      <tr>
+        <td class="kind">{{if eq .Kind "pr"}}<svg class="i" role="img" aria-label="Pull request"><use href="/static/icons.svg#pr"/></svg>{{else}}<svg class="i" role="img" aria-label="Issue"><use href="/static/icons.svg#issue"/></svg>{{end}}</td>
+        <td class="key"><a href="/items/{{.ID}}">{{.FullRepo}}<span class="num">#{{.Number}}</span></a></td>
+        <td class="title"><a href="{{.URL}}" rel="noreferrer">{{.Title}}</a></td>
+        <td class="state">{{template "state" .State}}</td>
+        {{if .ArchivedAt}}
+        <td class="archived">{{datetime .ArchivedAt}}, {{reason .ArchiveReason}}</td>
+        <td class="action">
+          <form method="post" action="/items/{{.ID}}/restore">
+            <input type="hidden" name="next" value="{{$.CurrentURL}}">
+            <button type="submit" class="ghost sm row-action">{{icon "restore"}}Restore</button>
+          </form>
+        </td>
+        {{else}}
+        <td class="action">
+          <form method="post" action="/items/{{.ID}}/unwatch">
+            <input type="hidden" name="next" value="{{$.CurrentURL}}">
+            <button type="submit" class="ghost sm row-action danger">{{icon "eye-off"}}Unwatch</button>
+          </form>
+        </td>
+        {{end}}
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  <p class="list-foot">{{len .Items}} {{if eq (len .Items) 1}}item{{else}}items{{end}}</p>
+  {{else}}
+  <p class="empty">{{if .HasFilters}}Nothing matches the filters.{{else if .Filter.Archived}}Nothing archived yet.{{else}}Nothing watched yet.{{end}}</p>
   {{end}}
-  </tbody>
-</table>
-</div>
-{{else}}
-<p>{{if .HasFilters}}Nothing matches the filters.{{else if .Filter.Archived}}Nothing archived yet.{{else}}Nothing watched yet.{{end}}</p>
-{{end}}
-</div>
+  </div>
+</section>
 {{end}}
 {{end}}

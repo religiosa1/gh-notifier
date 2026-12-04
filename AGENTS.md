@@ -36,7 +36,11 @@ spirit.
   are swapped; 204 is NOT swapped; fetch can't follow redirects to the
   identity provider (login/logout aren't boosted, auth redirects use
   `HX-Redirect`).
-- Styling: simple.css (vendored) + overrides in `static/app.css`.
+- Styling: one hand-written `static/app.css`, no CSS framework. Colours are
+  variables; dark mode (`prefers-color-scheme`) only overrides them.
+- Icons: `static/icons.svg` sprite, rendered with `{{icon "name"}}`.
+- The type filter is a customizable select (`appearance: base-select`) with
+  icons; browsers without it (Firefox for now) get a plain select.
 - UI language: English.
 
 ## Data

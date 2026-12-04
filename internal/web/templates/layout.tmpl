@@ -5,38 +5,44 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{block "title" .}}gh-notifier{{end}}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/simple.min.css">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js"></script>
 </head>
 <body hx-boost:inherited="true">
-  <header>
-    <nav>
-      <a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>Watched</a>
-      <a href="/archived" {{if eq .Path "/archived"}}aria-current="page"{{end}}>Archived</a>
-      <a href="/polls" {{if eq .Path "/polls"}}aria-current="page"{{end}}>Polls</a>
-      <a href="/settings" {{if or (eq .Path "/settings") (eq .Path "/settings/test-notification")}}aria-current="page"{{end}}>Settings</a>
-      {{/* One flex item, so on narrow screens it wraps to the next row as a whole. */}}
-      <span class="auth">
-      {{if .User}}
-        {{/* Not boosted: logout redirects to the identity provider, which fetch() can't follow. */}}
-        <form method="post" action="/auth/logout" class="logout" hx-boost="false">
-          <span>{{.User.Name}}</span>
-          <button type="submit">Log out</button>
-        </form>
-      {{else}}
-        {{/* Not boosted: login redirects to the identity provider, which fetch() can't follow. */}}
-        <a href="/auth/login?next={{.CurrentURL}}" hx-boost="false">Log in</a>
-      {{end}}
-      </span>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="/"><span class="brand-mark">{{icon "bell"}}</span>gh-notifier</a>
+    <nav aria-label="Main">
+      <ul class="nav">
+        <li><a href="/" {{if eq .Path "/"}}aria-current="page"{{end}}>{{icon "eye"}}Watched</a></li>
+        <li><a href="/archived" {{if eq .Path "/archived"}}aria-current="page"{{end}}>{{icon "archive"}}Archived</a></li>
+        <li><a href="/polls" {{if eq .Path "/polls"}}aria-current="page"{{end}}>{{icon "pulse"}}Polls</a></li>
+        <li><a href="/settings" {{if or (eq .Path "/settings") (eq .Path "/settings/test-notification")}}aria-current="page"{{end}}>{{icon "gear"}}Settings</a></li>
+      </ul>
     </nav>
-  </header>
+    <p class="version">Version {{.Version}}</p>
+    <div class="user">
+    {{if .User}}
+      {{/* Only the initial fits; the full name shows in an anchored tooltip. */}}
+      <span class="avatar" tabindex="0" role="img" aria-label="Signed in as {{.User.Name}}">{{initial .User.Name}}</span>
+      <span class="user-pop" aria-hidden="true">Signed in as <b>{{.User.Name}}</b></span>
+      {{/* Not boosted: logout redirects to the identity provider, which fetch() can't follow. */}}
+      <form method="post" action="/auth/logout" hx-boost="false">
+        <button type="submit" class="ghost sm">{{icon "logout"}}Log out</button>
+      </form>
+    {{else}}
+      {{/* Not boosted: login redirects to the identity provider, which fetch() can't follow. */}}
+      <a class="btn ghost sm" href="/auth/login?next={{.CurrentURL}}" hx-boost="false">{{icon "login"}}Log in</a>
+    {{end}}
+    </div>
+  </aside>
   <main>
     {{block "content" .}}{{end}}
   </main>
-  <footer>
-    <p>Version {{.Version}}</p>
-  </footer>
+</div>
 </body>
 </html>
 {{end}}
+
+{{/* State pill: colour and shape per state, e.g. "OPEN". */}}
+{{define "state"}}<span class="pill st-{{lower .}}">{{icon (print "st-" (lower .))}}{{lower .}}</span>{{end}}

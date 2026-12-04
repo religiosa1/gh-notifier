@@ -3,32 +3,32 @@
 {{with .Page}}
 <h1>GitHub requests</h1>
 {{if .Calls}}
-<p>Last {{.Total}} requests (the newest 1000 are kept){{if .Failed}}, <mark>{{.Failed}} failed</mark>{{else}}, none failed{{end}}.</p>
-<div class="table-wrap">
+<p class="lead">Last {{.Total}} requests (the newest 1000 are kept){{if .Failed}}, <span class="failed-count">{{.Failed}} failed</span>{{else}}, none failed{{end}}.</p>
+<section class="panel">
 <table class="calls">
   <thead>
-    <tr><th>Time</th><th>Request</th><th>Status</th><th>Duration</th><th>Errors</th></tr>
+    <tr><th>Time</th><th>Request</th><th>Status</th><th class="num">Duration</th><th>Errors</th></tr>
   </thead>
   <tbody>
   {{range .Calls}}
     <tr {{if .Failed}}class="failed"{{end}}>
-      <td class="nowrap">{{datetimeSeconds .At}}</td>
-      <td>
+      <td class="time">{{datetimeSeconds .At}}</td>
+      <td class="request">
         {{$items := .ItemList}}
         {{if eq (len $items) 1}}{{.Op}} {{index $items 0}}
         {{else}}<details><summary>{{.Op}}, {{len $items}} items</summary>{{range $items}}{{.}}<br>{{end}}</details>{{end}}
       </td>
       <td class="status">{{if .Status}}{{.Status}}{{else}}no response{{end}}</td>
-      <td class="nowrap duration">{{.DurationMS}} ms</td>
-      <td>{{with .Error}}<p class="error">{{.}}</p>{{end}}{{range .GraphQLErrorList}}<p class="error">{{.}}</p>{{end}}</td>
+      <td class="duration">{{.DurationMS}} ms</td>
+      <td class="errors">{{with .Error}}<p class="error">{{.}}</p>{{end}}{{range .GraphQLErrorList}}<p class="error">{{.}}</p>{{end}}</td>
     </tr>
   {{end}}
   </tbody>
 </table>
-</div>
+</section>
 <p class="pagination">
-  {{if .NewerPage}}<a href="/polls?page={{.NewerPage}}">← Newer</a>{{end}}
-  {{if .OlderPage}}<a class="older" href="/polls?page={{.OlderPage}}">Older →</a>{{end}}
+  {{if .NewerPage}}<a class="btn" href="/polls?page={{.NewerPage}}">← Newer</a>{{end}}
+  {{if .OlderPage}}<a class="btn older" href="/polls?page={{.OlderPage}}">Older →</a>{{end}}
 </p>
 {{else}}
 <p>No requests yet.</p>

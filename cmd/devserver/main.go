@@ -35,7 +35,7 @@ var loginPage = template.Must(template.New("login").Parse(`<!doctype html>
   <meta charset="utf-8">
   <title>Dev login</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/simple.min.css">
+  <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <main>
@@ -43,9 +43,9 @@ var loginPage = template.Must(template.New("login").Parse(`<!doctype html>
   <p>Development server: no real authentication.</p>
   <form method="post" action="/auth/login">
     <input type="hidden" name="next" value="{{.}}">
-    <label for="name">Name</label>
-    <input id="name" name="name" value="Dev" required>
-    <button type="submit">Log in</button>
+    <p><label for="name">Name</label></p>
+    <p><input id="name" name="name" value="Dev" required></p>
+    <button type="submit" class="primary">Log in</button>
   </form>
 </main>
 </body>

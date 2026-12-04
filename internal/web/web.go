@@ -140,6 +140,9 @@ func parseTemplates() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
 		"datetime":        func(t time.Time) string { return t.Local().Format("2006-01-02 15:04") },
 		"datetimeSeconds": func(t time.Time) string { return t.Local().Format("2006-01-02 15:04:05") },
+		"icon":            icon,
+		"initial":         initial,
+		"lower":           strings.ToLower,
 		// So the input's max matches server validation.
 		"maxPollMinutes": func() int { return maxPollMinutes },
 		"reason": func(r store.ArchiveReason) string {
@@ -174,6 +177,20 @@ func parseTemplates() (map[string]*template.Template, error) {
 		pages[name] = page
 	}
 	return pages, nil
+}
+
+// icon renders a decorative symbol from the static sprite.
+func icon(name string) template.HTML {
+	return template.HTML(`<svg class="i" aria-hidden="true"><use href="/static/icons.svg#` +
+		template.HTMLEscapeString(name) + `"/></svg>`)
+}
+
+// initial is the avatar letter for a user name.
+func initial(name string) string {
+	for _, r := range strings.TrimSpace(name) {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
 }
 
 // renderPage renders a full page. Output is buffered so a template error
